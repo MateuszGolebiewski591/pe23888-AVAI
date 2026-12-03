@@ -82,10 +82,10 @@ def main(image="0801", use_noise=False, downsample=False, sigma=0.0, num_iter=10
     ))
 
     img_HR_pil = img_HR_pil.crop((
-        lr_left * scale,
-        lr_top * scale,
-        (lr_left + lr_width) * scale,
-        (lr_top + lr_height) * scale
+        lr_left * 8,
+        lr_top * 8,
+        (lr_left + lr_width) * 8,
+        (lr_top + lr_height) * 8
     ))
 
     if downsample:

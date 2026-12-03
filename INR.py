@@ -14,13 +14,9 @@ import lpips
 import os
 import csv
 from utils.denoising_utils import *
+import argparse
 
 RESULTS_FILE = "experiment_results.csv"
-downscale = False 
-use_noise = False
-
-# Parameters of the Noise
-sigma = 0
 
 def save_result(result):
     file_exists = os.path.isfile(RESULTS_FILE)
@@ -192,214 +188,225 @@ class ImageData(Dataset):
 
         return self.coords, self.pixels
 
+def main(image="0801", use_noise=False, downsample=False, sigma=0.0, num_iter=1000, LR=5e-4,
+        experiment="base", scale=8):
 
-# Get Data
-img_LR_pil = Image.open('Data/DIV2K_valid_LR_x8/0801x8.png')
-img_HR_pil = Image.open('Data/DIV2k_valid_HR/0801.png')
+    # Get Data
+    img_LR_pil = Image.open(f'Data/DIV2K_valid_LR_x8/{image}x8.png')
+    img_HR_pil = Image.open(f'Data/DIV2k_valid_HR/{image}.png')
 
-# Crop LR to dimensions divisible by 32 and crop HR image to 8x that amount
-lr_width = 168 
-lr_height = 120
-scale = 8
+    # Crop LR to dimensions divisible by 32 and crop HR image to 8x that amount
+    lr_width = 168 
+    lr_height = 120
 
-lr_left = (img_LR_pil.width - lr_width) // 2
-lr_top = (img_LR_pil.height - lr_height) // 2
+    lr_left = (img_LR_pil.width - lr_width) // 2
+    lr_top = (img_LR_pil.height - lr_height) // 2
 
-img_LR_pil = img_LR_pil.crop((
-    lr_left,
-    lr_top,
-    lr_left + lr_width,
-    lr_top + lr_height
-))
+    img_LR_pil = img_LR_pil.crop((
+        lr_left,
+        lr_top,
+        lr_left + lr_width,
+        lr_top + lr_height
+    ))
 
-img_HR_pil = img_HR_pil.crop((
-    lr_left * scale,
-    lr_top * scale,
-    (lr_left + lr_width) * scale,
-    (lr_top + lr_height) * scale
-))
+    img_HR_pil = img_HR_pil.crop((
+        lr_left * 8,
+        lr_top * 8,
+        (lr_left + lr_width) * 8,
+        (lr_top + lr_height) * 8
+    ))
 
-image_LR = img_LR_pil
-image_HR = img_HR_pil
+    image_LR = img_LR_pil
+    image_HR = img_HR_pil
 
-if downscale: 
-    image_LR = downsample_image(image_LR)
+    if downsample: 
+        image_LR = downsample_image(image_LR)
 
-# Get width and height
-LR_width, LR_height = image_LR.size
-print(f"Width: {LR_width}, Height: {LR_height}")
-HR_width, HR_height = image_HR.size
-print(f"Width: {HR_width}, Height: {HR_height}")
+    # Get width and height
+    LR_width, LR_height = image_LR.size
+    print(f"Width: {LR_width}, Height: {LR_height}")
+    HR_width, HR_height = image_HR.size
+    print(f"Width: {HR_width}, Height: {HR_height}")
 
-tensor = image_to_tensor(image_LR)                 # shape (3, H, W), values -1..1
-shown = ((tensor.permute(1, 2, 0) + 1) / 2).clamp(0, 1)   # (H, W, 3), values 0..1
-tensor_HR = image_to_tensor(image_HR)                 # shape (3, H, W), values -1..1
-shown_HR = ((tensor_HR.permute(1, 2, 0) + 1) / 2).clamp(0, 1)   # (H, W, 3), values 0..1
+    tensor = image_to_tensor(image_LR)                 # shape (3, H, W), values -1..1
+    shown = ((tensor.permute(1, 2, 0) + 1) / 2).clamp(0, 1)   # (H, W, 3), values 0..1
+    tensor_HR = image_to_tensor(image_HR)                 # shape (3, H, W), values -1..1
+    shown_HR = ((tensor_HR.permute(1, 2, 0) + 1) / 2).clamp(0, 1)   # (H, W, 3), values 0..1
 
 
-fig, axes = plt.subplots(1, 2, figsize=(14, 6))
+    fig, axes = plt.subplots(1, 2, figsize=(14, 6))
 
-axes[0].imshow(shown)
-axes[0].set_title(f'Input image (LR) - {LR_width}x{LR_height}')
-axes[0].axis('off')
-
-axes[1].imshow(shown_HR)
-axes[1].set_title(f'Target image (HR) - {HR_width}x{HR_height}')
-axes[1].axis('off')
-
-plt.tight_layout()
-plt.show()
-
-device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-print(device)
-
-lpips_model = lpips.LPIPS(net='alex').to(device)
-lpips_model.eval()
-
-# create an ImageData instance
-celeb_LR = ImageData(image_LR)
-dataloader_LR = DataLoader(celeb_LR, batch_size=1, pin_memory=True, num_workers=0)
-celeb_HR = ImageData(image_HR)
-dataloader_HR = DataLoader(celeb_HR, batch_size=1, pin_memory=True, num_workers=0)
-
-# initialize a SIREN model
-img_siren = Siren(in_features=2, out_features=3, hidden_features=128,
-                  hidden_layers=4, outermost_linear=True)
-img_siren = img_siren.to(device)
-
-def plot_sr_comparison(image_LR, HR_pred, image_HR):
-    lr = np.asarray(image_LR) / 255.0
-    pred = HR_pred.detach().cpu().squeeze(0).permute(1, 2, 0)
-    pred = ((pred + 1) / 2).clamp(0, 1).numpy()
-    hr = np.asarray(image_HR) / 255.0
-
-    fig, axes = plt.subplots(1, 3, figsize=(18, 6))
-
-    axes[0].imshow(lr)
-    axes[0].set_title("Low Resolution")
+    axes[0].imshow(shown)
+    axes[0].set_title(f'Input image (LR) - {LR_width}x{LR_height}')
     axes[0].axis('off')
 
-    axes[1].imshow(pred)
-    axes[1].set_title("Network Output")
+    axes[1].imshow(shown_HR)
+    axes[1].set_title(f'Target image (HR) - {HR_width}x{HR_height}')
     axes[1].axis('off')
-    
-    axes[2].imshow(hr)
-    axes[2].set_title("High Resolution")
-    axes[2].axis('off')
 
     plt.tight_layout()
     plt.show()
 
-def calculate_metrics(output, target):
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    print(device)
 
-    output = output.detach().float().squeeze(0)
-    target = target.detach().float().squeeze(0)
+    lpips_model = lpips.LPIPS(net='alex').to(device)
+    lpips_model.eval()
 
-    output = ((output + 1) / 2).clamp(0, 1)
-    target = ((target + 1) / 2).clamp(0, 1)
+    # create an ImageData instance
+    celeb_LR = ImageData(image_LR)
+    dataloader_LR = DataLoader(celeb_LR, batch_size=1, pin_memory=True, num_workers=0)
+    celeb_HR = ImageData(image_HR)
+    dataloader_HR = DataLoader(celeb_HR, batch_size=1, pin_memory=True, num_workers=0)
 
-    output_np = output.cpu().numpy().transpose(1, 2, 0)
-    target_np = target.cpu().numpy().transpose(1, 2, 0)
+    # initialize a SIREN model
+    img_siren = Siren(in_features=2, out_features=3, hidden_features=128,
+                    hidden_layers=4, outermost_linear=True)
+    img_siren = img_siren.to(device)
 
-    # PSNR
-    psnr = peak_signal_noise_ratio(target_np, output_np, data_range=1.0)
+    def plot_sr_comparison(image_LR, HR_pred, image_HR):
+        lr = np.asarray(image_LR) / 255.0
+        pred = HR_pred.detach().cpu().squeeze(0).permute(1, 2, 0)
+        pred = ((pred + 1) / 2).clamp(0, 1).numpy()
+        hr = np.asarray(image_HR) / 255.0
 
-    # SSIM
-    ssim = structural_similarity(target_np, output_np, data_range=1.0, channel_axis=2)
+        fig, axes = plt.subplots(1, 3, figsize=(18, 6))
 
-    # LPIPS 
-    output_lpips = (output.unsqueeze(0) * 2 - 1).to(device)
-    target_lpips = (target.unsqueeze(0) * 2 - 1).to(device)
+        axes[0].imshow(lr)
+        axes[0].set_title("Low Resolution")
+        axes[0].axis('off')
+
+        axes[1].imshow(pred)
+        axes[1].set_title("Network Output")
+        axes[1].axis('off')
+        
+        axes[2].imshow(hr)
+        axes[2].set_title("High Resolution")
+        axes[2].axis('off')
+
+        plt.tight_layout()
+        plt.show()
+
+    def calculate_metrics(output, target):
+
+        output = output.detach().float().squeeze(0)
+        target = target.detach().float().squeeze(0)
+
+        output = ((output + 1) / 2).clamp(0, 1)
+        target = ((target + 1) / 2).clamp(0, 1)
+
+        output_np = output.cpu().numpy().transpose(1, 2, 0)
+        target_np = target.cpu().numpy().transpose(1, 2, 0)
+
+        # PSNR
+        psnr = peak_signal_noise_ratio(target_np, output_np, data_range=1.0)
+
+        # SSIM
+        ssim = structural_similarity(target_np, output_np, data_range=1.0, channel_axis=2)
+
+        # LPIPS 
+        output_lpips = (output.unsqueeze(0) * 2 - 1).to(device)
+        target_lpips = (target.unsqueeze(0) * 2 - 1).to(device)
+
+        with torch.no_grad():
+            lpips_score = lpips_model(output_lpips,target_lpips).item()
+
+        return psnr, ssim, lpips_score
+
+    def save_image(image, image_name, input_dir="Results/Images/INR"):
+        image = ((image.detach().cpu() + 1) / 2).clamp(0, 1)
+        image = torch_to_np(image)
+        image = np.transpose(image, (1, 2, 0))
+        image = np.clip(image, 0, 1)
+        image = (image * 255).astype(np.uint8)
+        Image.fromarray(image).save(os.path.join(input_dir, image_name))
+
+    total_steps = num_iter
+    steps_til_summary = 10
+
+    optim = torch.optim.Adam(lr=LR, params=img_siren.parameters())
+
+    LR_coords, LR_pixels = next(iter(dataloader_LR))
+    HR_coords, HR_pixels = next(iter(dataloader_HR))
+
+    tensor = image_to_tensor(image_LR)
+
+    if use_noise:
+        noise = torch.randn_like(tensor) * sigma
+        noisy_image = tensor + noise 
+        tensor = noisy_image.clamp(-1, 1)
+        LR_pixels = tensor.permute(1, 2, 0).reshape(1, -1, 3)
+
+    LR_coords, LR_pixels = LR_coords.to(device), LR_pixels.to(device)
+    HR_coords, HR_pixels = HR_coords.to(device), HR_pixels.to(device)
+
+    LR_width, LR_height = image_LR.size
+    HR_width, HR_height = image_HR.size
+
+    for step in range(total_steps):
+        out, coords = img_siren(HR_coords)
+
+        HR_output = out.reshape(
+            1, HR_height, HR_width, 3
+        ).permute(0, 3, 1, 2)
+
+        LR_output = F.interpolate(
+            HR_output,
+            size=(LR_height, LR_width),
+            mode='bicubic',
+            align_corners=False,
+            antialias=True
+        )
+
+        LR_target = LR_pixels.reshape(
+            1, LR_height, LR_width, 3
+        ).permute(0, 3, 1, 2)
+
+
+        loss = ((LR_output - LR_target)**2).mean()
+
+        #evaluation with psrn
+        HR_pred_np = ((HR_output.detach().squeeze(0).permute(1, 2, 0) + 1) / 2).clamp(0, 1).cpu().numpy()
+        HR_gt_np = shown_HR.cpu().numpy()
+        psnr_gt = peak_signal_noise_ratio(HR_gt_np,HR_pred_np,data_range=1.0)
+
+        if not step % steps_til_summary:
+            print('Step:', step, ' Total Loss:' , loss.item(), ' PSRN_gt: ', psnr_gt)
+
+        optim.zero_grad()
+        loss.backward()
+        optim.step()
 
     with torch.no_grad():
-        lpips_score = lpips_model(output_lpips,target_lpips).item()
+        out, _ = img_siren(HR_coords)
 
-    return psnr, ssim, lpips_score
+    HR_pred = out.reshape(1, HR_height, HR_width, 3).permute(0, 3, 1, 2)
+    save_image(HR_pred, f"INR_{image}_{experiment}.png")
 
-def save_image(image, image_name, input_dir="Results/Images/INR"):
-    image = ((image.detach().cpu() + 1) / 2).clamp(0, 1)
-    image = torch_to_np(image)
-    image = np.transpose(image, (1, 2, 0))
-    image = np.clip(image, 0, 1)
-    image = (image * 255).astype(np.uint8)
-    Image.fromarray(image).save(os.path.join(input_dir, image_name))
+    psnr, ssim, lpips_final = calculate_metrics(HR_pred, HR_pixels.reshape(1, HR_height, HR_width, 3).permute(0, 3, 1, 2))
 
-total_steps = 1000 # Since the whole image is our dataset, this just means 500 gradient descent steps.
-steps_til_summary = 10
+    print(f"Final Evaluation | PSNR: {psnr:.2f} | SSIM: {ssim:.4f} | LPIPS: {lpips_final:.4f}")
 
-optim = torch.optim.Adam(lr=5e-4, params=img_siren.parameters())
+    save_result({
+        "image": image,
+        "method": "INR",
+        "experiment": experiment,
+        "noise_sigma": sigma,
+        "scale_factor": scale,
+        "psnr": psnr,
+        "ssim": ssim,
+        "lpips": lpips_final,
+    })
+    plot_sr_comparison(image_LR, HR_pred, image_HR)
 
-LR_coords, LR_pixels = next(iter(dataloader_LR))
-HR_coords, HR_pixels = next(iter(dataloader_HR))
-
-tensor = image_to_tensor(image_LR)
-
-if use_noise:
-    noise = torch.randn_like(tensor) * sigma
-    noisy_image = tensor + noise 
-    tensor = noisy_image.clamp(-1, 1)
-    LR_pixels = tensor.permute(1, 2, 0).reshape(1, -1, 3)
-
-LR_coords, LR_pixels = LR_coords.to(device), LR_pixels.to(device)
-HR_coords, HR_pixels = HR_coords.to(device), HR_pixels.to(device)
-
-LR_width, LR_height = image_LR.size
-HR_width, HR_height = image_HR.size
-
-for step in range(total_steps):
-    out, coords = img_siren(HR_coords)
-
-    HR_output = out.reshape(
-        1, HR_height, HR_width, 3
-    ).permute(0, 3, 1, 2)
-
-    LR_output = F.interpolate(
-        HR_output,
-        size=(LR_height, LR_width),
-        mode='bicubic',
-        align_corners=False,
-        antialias=True
-    )
-
-    LR_target = LR_pixels.reshape(
-        1, LR_height, LR_width, 3
-    ).permute(0, 3, 1, 2)
-
-
-    loss = ((LR_output - LR_target)**2).mean()
-
-    #evaluation with psrn
-    HR_pred_np = ((HR_output.detach().squeeze(0).permute(1, 2, 0) + 1) / 2).clamp(0, 1).cpu().numpy()
-    HR_gt_np = shown_HR.cpu().numpy()
-    psnr_gt = peak_signal_noise_ratio(HR_gt_np,HR_pred_np,data_range=1.0)
-
-    if not step % steps_til_summary:
-        print('Step:', step, ' Total Loss:' , loss.item(), ' PSRN_gt: ', psnr_gt)
-
-    optim.zero_grad()
-    loss.backward()
-    optim.step()
-
-with torch.no_grad():
-    out, _ = img_siren(HR_coords)
-
-HR_pred = out.reshape(1, HR_height, HR_width, 3).permute(0, 3, 1, 2)
-save_image(HR_pred, "INR_base.png")
-
-psnr, ssim, lpips_final = calculate_metrics(HR_pred, HR_pixels.reshape(1, HR_height, HR_width, 3).permute(0, 3, 1, 2))
-
-print(f"Final Evaluation | PSNR: {psnr:.2f} | SSIM: {ssim:.4f} | LPIPS: {lpips_final:.4f}")
-
-save_result({
-    "image": "0801",
-    "method": "INR",
-    "experiment": "base",
-    "noise_sigma": 0,
-    "scale_factor": 8,
-    "psnr": psnr,
-    "ssim": ssim,
-    "lpips": lpips_final,
-})
-plot_sr_comparison(image_LR, HR_pred, image_HR)
-
-
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--image", default="0801", type=str)
+    parser.add_argument("--use-noise", default=False, type=bool)
+    parser.add_argument("--downsample", default=False, type=bool)
+    parser.add_argument("--sigma", default=0.0, type=float)
+    parser.add_argument("--num-iter", default=1000, type=int)
+    parser.add_argument("--LR", default=5e-4, type=float)
+    parser.add_argument("--experiment", default="base", type=str)
+    parser.add_argument("--scale", default=8, type=int)
+    main(**vars(parser.parse_args()))

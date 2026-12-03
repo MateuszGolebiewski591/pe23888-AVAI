@@ -40,7 +40,19 @@ Can be run by executing:
 ```
 python INR.py
 ```
-in the project's root directory. By default the code is set to optimise over validation image 0801.png found under Data/DIV2K_valid_LR_x8 and Data/DIV2K_valid_HR. 
+in the project's root directory. 
+
+The model can be run with the following parameters:
+- `--image` - image number (default is 0801)
+- `--use-noise` - whether to add noise (pars with sigma)
+- `--downsample` - whether to apply further downsampling (pairs with scale)
+- `--sigma` - standard deviation of added noise
+- `--num-iter` - number of iterations
+- `--LR` - learning rate
+- `--experiment` - base, noisy, downsampled
+- `--scale` - problem size
+
+By default the code is set to optimise over validation image 0801.png found under Data/DIV2K_valid_LR_x8 and Data/DIV2K_valid_HR. 
 
 # SwinIR 
 To train a SwinIR model, first cd into the KAIR submodule:
