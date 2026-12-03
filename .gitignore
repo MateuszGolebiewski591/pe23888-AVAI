@@ -1,7 +1,6 @@
-/Data
 .vs/
 .vscode/
 Code/logs/
-experiment_results.csv
-/Results
+experiment_results.csc
 pe23888_CW.zip
+*.png
