@@ -5,7 +5,7 @@ This repository contains the implementations, used to generate the reported resu
 All models are run via the command line and do not take any arguments. All parameters are adusted within the scripts/json files.
 
 # Data and Results 
-The repository does not contain the original datasets nor the collected data as that would involve the upload of hundreds of images. If cloning the repository, add a Data folder and a Results folder to the repository following the folder structure: 
+The repository does not contain the original training and validation data as that would involve the upload of hundreds of images. If cloning the repository, include all training data in the Data folder as follows: 
 ```
 Data 
 |- DIV2K_train_HR
@@ -13,10 +13,6 @@ Data
 |- DIV2K_valid_HR
 |- DIV2k_valid_LR_x8
 
-Results
-|- images
-|   |- DIP
-|   |- INR
 ```
 This will ensure all code runs correctly.
 
