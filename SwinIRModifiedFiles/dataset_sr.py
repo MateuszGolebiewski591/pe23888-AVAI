@@ -96,7 +96,7 @@ class DatasetSR(data.Dataset):
         # ------------------------------------
         if self.opt['phase'] == 'train':
 
-            sigma = 0.0
+            sigma = self.opt['sigma'] or 0.0
 
             noise = np.random.normal(
                 loc=0.0,
